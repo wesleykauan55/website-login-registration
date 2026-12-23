@@ -36,6 +36,7 @@ router.get("/", requireAuth, requireAdmin, async (req, res) => {
     res.status(500).json({ error: "Erro ao buscar comentários." });
   }
 });
+
 // DELETE /api/comments/:id -> só admin pode deletar
 router.delete("/:id", requireAuth, requireAdmin, async (req, res) => {
   const { id } = req.params;

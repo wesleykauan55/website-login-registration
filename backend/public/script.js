@@ -117,6 +117,7 @@ document.querySelector(".form-box.login form").addEventListener("submit", async 
     wrapper.classList.remove("active-popup"); // fecha com a mesma animação da abertura
     checkAdminAccess(); // já atualiza o menu/comentários se for admin
 });
+
 // ENVIO DE COMENTÁRIO
 document.querySelector(".comment-box form").addEventListener("submit", async (e) => {
     e.preventDefault();

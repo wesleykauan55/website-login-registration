@@ -52,9 +52,12 @@ router.post("/login", async (req, res) => {
   }
 
   try {
+    // ⚠️ SQL Injection (CWE-89): e-mail concatenado direto na query, sem parametrização
+    // (proposital, versão vulnerável). A senha ainda é comparada aqui no código, então isso
+    // não loga sozinho como admin — mas permite extração de dados via sqlmap (boolean/time-based
+    // blind, UNION-based), do mesmo jeito que foi demonstrado no TCC.
     const [rows] = await pool.query(
-      "SELECT id, username, password_hash, role FROM users WHERE email = ?",
-      [email]
+      `SELECT id, username, password_hash, role FROM users WHERE email = '${email}'`
     );
 
     const user = rows[0];
