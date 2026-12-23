@@ -23,7 +23,7 @@ propósito, cada uma documentada no código com um comentário `⚠️`. A ideia
 ## Stack
 
 - **Backend:** Node.js + Express
-- **Banco:** MySQL (via `mysql2`)
+- **Banco:** SQLite (via `better-sqlite3`) — um arquivo local, sem precisar instalar servidor de banco
 - **Frontend:** HTML, CSS e JavaScript puro (sem framework — proposital, ver nota abaixo)
 - **Autenticação:** cookie de sessão (não assinado, proposital — ver vulnerabilidade 4)
 
@@ -38,11 +38,12 @@ npm install
 cp .env.example .env
 ```
 
-Abra o `.env` e preencha `DB_USER` e `DB_PASSWORD` com as credenciais do seu MySQL local, e gere um
-valor qualquer para `JWT_SECRET` (não é usado para assinar nada nesta versão — ver vulnerabilidade 4).
+Não precisa instalar nenhum servidor de banco: o projeto usa **SQLite** (`better-sqlite3`), que
+cria sozinho um arquivo `backend/site_db.sqlite` e roda `sql/schema.sql` automaticamente na
+primeira vez que o servidor sobe.
 
-Rode o script `backend/sql/schema.sql` no seu MySQL (phpMyAdmin, DBeaver, linha de comando) para
-criar o banco `site_db` e as tabelas `users` e `comments`.
+Abra o `.env` e ajuste `PORT` e `CORS_ORIGIN` se precisar (os campos `DB_*` no `.env.example` são
+resíduo de uma versão antiga com MySQL e não são usados por este banco).
 
 ```bash
 npm run dev
@@ -85,9 +86,12 @@ Cada uma está marcada no código-fonte com um comentário `⚠️`, para facili
 de ser passado como parâmetro:
 
 ```js
-const [rows] = await pool.query(
-  `SELECT id, username, password_hash, role FROM users WHERE email = '${email}'`
-);
+const sql = `
+  SELECT id, username, password_hash, role
+  FROM users
+  WHERE email = '${email}'
+`;
+const [rows] = await pool.query(sql);
 ```
 
 O banco recebe um único texto e interpreta tudo como comando SQL — não existe separação entre o
@@ -104,14 +108,23 @@ sqlmap -u "http://localhost:3000/api/auth/login" \
 ```
 
 O `--ignore-code=401` é necessário porque `401` é a resposta normal para credencial errada; sem
-isso o sqlmap pode confundir a resposta e parar achando que é uma proteção. Técnicas esperadas:
-*boolean-based blind* (comparando o comportamento entre uma condição verdadeira e uma falsa) e
-*time-based blind* (injetando uma operação pesada e medindo o tempo de resposta). Como a senha
-ainda é comparada no código, em JavaScript (não dentro do SQL), essa injeção não garante login
-automático — mas permite extrair dados da tabela, incluindo e-mails e senhas de outros usuários.
+isso o sqlmap pode confundir a resposta e parar achando que é uma proteção. Técnicas esperadas
+(o banco é SQLite, então o sqlmap usa payloads específicos dele, como `RANDOMBLOB` pra atrasar a
+resposta): *boolean-based blind* (comparando o comportamento entre uma condição verdadeira e uma
+falsa) e *time-based blind* (injetando uma operação pesada e medindo o tempo de resposta).
 
-**Impacto:** vazamento total da tabela `users` (incluindo senhas, já armazenadas em texto puro —
-ver vulnerabilidade 6), e potencialmente de qualquer outra tabela do banco.
+Vale notar um detalhe prático testado neste laboratório: como a senha ainda é comparada no
+código (em JavaScript, não dentro do SQL), um payload como `inexistente@x.com' OR '1'='1` **não
+precisa de um e-mail válido** — ele já faz a consulta retornar o primeiro usuário da tabela,
+qualquer que seja o e-mail digitado. Se o atacante souber (ou descobrir por outro meio) a senha de
+algum usuário cadastrado, o login passa mesmo sem acertar o e-mail dele. E como não há limite de
+tentativas (vulnerabilidade 3), dá pra combinar as duas falhas: usar esse payload fixo no campo
+e-mail e rodar uma wordlist de senhas comuns só no campo senha, sem precisar nunca saber ou acertar
+nenhum e-mail real.
+
+**Impacto:** bypass parcial de autenticação (dispensa o e-mail correto), vazamento total da tabela
+`users` via sqlmap (incluindo senhas, já armazenadas em texto puro — ver vulnerabilidade 6), e
+potencialmente de qualquer outra tabela do banco.
 
 **Como corrigir:** nunca concatenar entrada do usuário em SQL. Usar sempre parâmetros/prepared
 statements, ou um query builder/ORM que faça isso de forma estrutural (Kysely, Prisma, Sequelize,
