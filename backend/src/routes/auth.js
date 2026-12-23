@@ -56,9 +56,13 @@ router.post("/login", async (req, res) => {
     // (proposital, versão vulnerável). A senha ainda é comparada aqui no código, então isso
     // não loga sozinho como admin — mas permite extração de dados via sqlmap (boolean/time-based
     // blind, UNION-based), do mesmo jeito que foi demonstrado no TCC.
-    const [rows] = await pool.query(
-      `SELECT id, username, password_hash, role FROM users WHERE email = '${email}'`
-    );
+    const sql = `
+      SELECT id, username, password_hash, role
+      FROM users
+      WHERE email = '${email}'
+    `;
+
+    const [rows] = await pool.query(sql);
 
     const user = rows[0];
 
